@@ -1,4 +1,11 @@
 'use strict';
+/**
+ * background/markdown-builder.js
+ * 역할: 수집된 로그 데이터를 타임라인 형식의 마크다운으로 조립 (순수 함수)
+ *
+ * 의존성: 없음 (순수 함수 모듈)
+ * 내보내기: buildMarkdown({ metadata, networkLogs, consoleLogs, actionLogs, screenshotFailed })
+ */
 
 function extractPath(url) {
   try { return new URL(url).pathname; } catch (_) { return url; }

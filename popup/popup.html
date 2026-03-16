@@ -46,7 +46,14 @@
     </div>
 
     <div id="tab-console" class="tab-panel hidden">
-      <div id="console-empty" class="tab-empty">수집된 콘솔 로그 없음</div>
+      <div class="tab-console-header">
+        <div id="console-empty" class="tab-empty">수집된 콘솔 로그 없음</div>
+        <div id="console-filter" class="console-filter hidden">
+          <button class="filter-btn filter-btn--active" data-level="all">전체</button>
+          <button class="filter-btn" data-level="error">Error</button>
+          <button class="filter-btn" data-level="warn">Warn</button>
+        </div>
+      </div>
       <ul id="console-list" class="log-list hidden"></ul>
     </div>
 

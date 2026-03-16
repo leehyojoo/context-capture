@@ -22,7 +22,7 @@ const BODY_MAX_LEN = 500;
 /**
  * @type {{ networkLogs: NetworkEntry[], consoleLogs: ConsoleEntry[] }}
  *
- * NetworkEntry: { method, status, url, responseBody, timestamp }
+ * NetworkEntry: { method, status, url, responseBody, duration, timestamp }
  * ConsoleEntry:  { level, message, timestamp }
  */
 const _store = {

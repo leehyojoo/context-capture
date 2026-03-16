@@ -254,6 +254,29 @@ body {
   white-space: pre-wrap;
 }
 
+/* ── 콘솔 필터 ───────────────────────────────────────────── */
+.tab-console-header { display: flex; justify-content: flex-end; margin-bottom: 4px; }
+
+.console-filter { display: flex; gap: 4px; }
+
+.filter-btn {
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 600;
+  border: 1px solid #dee2e6;
+  border-radius: 10px;
+  cursor: pointer;
+  background: #fff;
+  color: #6c757d;
+  transition: background 0.1s;
+}
+
+.filter-btn--active {
+  background: #1a1a2e;
+  color: #fff;
+  border-color: #1a1a2e;
+}
+
 /* ── 콘솔/액션 리스트 ────────────────────────────────────── */
 .log-list { list-style: none; font-size: 11px; display: flex; flex-direction: column; gap: 4px; }
 

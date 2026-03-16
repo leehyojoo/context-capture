@@ -121,12 +121,14 @@ function renderNetwork(logs) {
 }
 
 // ── 콘솔 탭 렌더링 ────────────────────────────────────────────────
-function renderConsole(logs) {
-  if (!logs || logs.length === 0) return;
-  consoleEmpty.classList.add('hidden');
-  consoleList.classList.remove('hidden');
+let _consoleLogs = [];
 
-  logs.forEach((e) => {
+function renderConsoleItems(logs, filterLevel) {
+  while (consoleList.firstChild) consoleList.removeChild(consoleList.firstChild);
+
+  const filtered = filterLevel === 'all' ? logs : logs.filter((e) => e.level === filterLevel);
+
+  filtered.forEach((e) => {
     const li = document.createElement('li');
     li.className = 'log-item';
 
@@ -146,6 +148,26 @@ function renderConsole(logs) {
     li.appendChild(badgeSpan);
     li.appendChild(msgSpan);
     consoleList.appendChild(li);
+  });
+}
+
+function renderConsole(logs) {
+  if (!logs || logs.length === 0) return;
+  _consoleLogs = logs;
+  consoleEmpty.classList.add('hidden');
+  consoleList.classList.remove('hidden');
+
+  const filterEl = document.getElementById('console-filter');
+  filterEl.classList.remove('hidden');
+
+  renderConsoleItems(logs, 'all');
+
+  filterEl.querySelectorAll('.filter-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      filterEl.querySelectorAll('.filter-btn').forEach((b) => b.classList.remove('filter-btn--active'));
+      btn.classList.add('filter-btn--active');
+      renderConsoleItems(_consoleLogs, btn.dataset.level);
+    });
   });
 }
 
