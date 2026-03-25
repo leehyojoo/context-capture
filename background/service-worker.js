@@ -91,9 +91,15 @@ async function captureScreenshot(windowId, debugLogs) {
  * @param {DebugEntry[]} debugLogs
  * @returns {Promise<{ networkLogs: object[], consoleLogs: object[], actionLogs: object[] }>}
  */
+/**
+ * Content Script에서 로그를 수신한다.
+ * sendMessage 실패 시 스크립트를 동적 주입 후 재시도한다.
+ * (Extension 설치/갱신 이전에 열린 탭 대응)
+ */
 async function getLogs(tabId, debugLogs) {
   debugLogs.push(_dbg('info', 'GET_LOGS', `탭 ID ${tabId} 에 GET_LOGS 전송 시작`));
-  try {
+
+  async function trySendMessage() {
     const response = await chrome.tabs.sendMessage(tabId, { type: 'GET_LOGS' });
     if (!response) {
       debugLogs.push(_dbg('warn', 'GET_LOGS', '⚠️ 응답이 null/undefined'));
@@ -105,9 +111,35 @@ async function getLogs(tabId, debugLogs) {
     debugLogs.push(_dbg('info', 'GET_LOGS',
       `✅ 응답 수신 완료 — 네트워크: ${netCount}건, 콘솔: ${conCount}건, 액션: ${actCount}건`));
     return response;
-  } catch (err) {
-    debugLogs.push(_dbg('error', 'GET_LOGS', `❌ CS 응답 없음: "${err.message}"`));
-    return { networkLogs: [], consoleLogs: [], actionLogs: [] };
+  }
+
+  try {
+    return await trySendMessage();
+  } catch (firstErr) {
+    // CS 미주입(Extension 설치/갱신 전 탭) → 동적 주입 후 재시도
+    debugLogs.push(_dbg('warn', 'GET_LOGS', `⚠️ CS 미응답 — 동적 주입 시도: "${firstErr.message}"`));
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        files: ['content/interceptor.js'],
+        world: 'MAIN',
+      });
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        files: ['content/action-tracker.js'],
+        world: 'MAIN',
+      });
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        files: ['content/bridge.js'],
+        world: 'ISOLATED',
+      });
+      debugLogs.push(_dbg('info', 'GET_LOGS', '✅ 동적 주입 완료 — 재시도'));
+      return await trySendMessage();
+    } catch (injectErr) {
+      debugLogs.push(_dbg('error', 'GET_LOGS', `❌ 주입/재시도 실패: "${injectErr.message}"`));
+      return { networkLogs: [], consoleLogs: [], actionLogs: [] };
+    }
   }
 }
 
@@ -135,6 +167,8 @@ async function runCapturePipeline() {
   const { networkLogs, consoleLogs, actionLogs } = await getLogs(tab.id, debugLogs);
 
   // 4. 민감 정보 마스킹 (Background SW에서만 수행)
+  // rawNetworkLogs: 마스킹 전 원본 — popup cURL 기능 전용, buildMarkdown()에 절대 전달하지 않음
+  const rawNetworkLogs    = networkLogs.map((e) => ({ ...e }));
   const maskedNetworkLogs = self.Masker.maskNetworkLogs(networkLogs);
   const maskedConsoleLogs = self.Masker.maskConsoleLogs(consoleLogs);
   const maskedActionLogs  = self.Masker.maskActionLogs(actionLogs);
@@ -158,16 +192,25 @@ async function runCapturePipeline() {
   debugLogs.push(_dbg('info', 'MARKDOWN', `✅ 마크다운 조립 완료 — ${markdown.length}자`));
 
   // 7. session storage에 저장 (Popup이 읽을 데이터)
-  await chrome.storage.session.set({
-    captureData: {
-      markdown,
-      screenshot:   screenshot || '',
-      timestamp:    metadata.timestamp,
-      networkLogs:  maskedNetworkLogs,
-      consoleLogs:  maskedConsoleLogs,
-      actionLogs:   maskedActionLogs,
-    },
-    debugLogs,
+  await new Promise((resolve) => {
+    chrome.storage.session.set({
+      captureData: {
+        markdown,
+        screenshot:   screenshot || '',
+        timestamp:    metadata.timestamp,
+        networkLogs:  maskedNetworkLogs,
+        consoleLogs:  maskedConsoleLogs,
+        actionLogs:   maskedActionLogs,
+      },
+      rawNetworkLogs,
+      debugLogs,
+    }, () => {
+      if (chrome.runtime.lastError) {
+        debugLogs.push(_dbg('warn', 'SESSION_STORE',
+          'rawNetworkLogs 저장 실패: ' + chrome.runtime.lastError.message));
+      }
+      resolve();
+    });
   });
   debugLogs.push(_dbg('info', 'STORAGE', '✅ session storage 저장 완료'));
 

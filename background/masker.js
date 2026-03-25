@@ -97,8 +97,10 @@ function maskHeaders(headersObject) {
 function maskNetworkLogs(logs) {
   return logs.map((entry) => ({
     ...entry,
+    requestBody: maskJsonBody(entry.requestBody || ''),
     responseBody: maskJsonBody(entry.responseBody),
     requestHeaders: entry.requestHeaders ? maskHeaders(entry.requestHeaders) : undefined,
+    // id는 스프레드로 그대로 복사 (raw/masked 매칭 키이므로 변경 금지)
   }));
 }
 

@@ -438,3 +438,137 @@ describe('CC_GET_LOGS window.message 처리', () => {
     expect(store.networkLogs).toHaveLength(1);
   });
 });
+
+// ════════════════════════════════════════════════════════════════
+// 6. requestBody + id 수집
+// ════════════════════════════════════════════════════════════════
+describe('fetch — requestBody + id 수집', () => {
+  let store;
+
+  function loadFresh(fetchMock) {
+    jest.resetModules();
+    global.chrome = createChromeMock();
+    global.performance = { now: () => 0 };
+    global.fetch = fetchMock;
+    global.crypto = { randomUUID: () => 'mock-uuid-' + Math.random().toString(36).slice(2) };
+    return require('../content/interceptor');
+  }
+
+  function makeErrorResponse() {
+    return {
+      status: 400,
+      headers: { get: () => null },
+      clone: () => ({ text: async () => '' }),
+    };
+  }
+
+  test('string body를 requestBody로 수집한다', async () => {
+    const mock = jest.fn().mockResolvedValue(makeErrorResponse());
+    const mod = loadFresh(mock);
+    store = mod._store;
+
+    await global.fetch('https://api.example.com/login', {
+      method: 'POST',
+      body: '{"email":"test@test.com"}',
+    });
+
+    expect(store.networkLogs[0].requestBody).toBe('{"email":"test@test.com"}');
+  });
+
+  test('body가 없으면 requestBody가 빈 문자열이다', async () => {
+    const mock = jest.fn().mockResolvedValue(makeErrorResponse());
+    const mod = loadFresh(mock);
+    store = mod._store;
+
+    await global.fetch('https://api.example.com/data', { method: 'GET' });
+
+    expect(store.networkLogs[0].requestBody).toBe('');
+  });
+
+  test('각 networkLog 항목에 id 필드가 존재한다 (비어있지 않은 문자열)', async () => {
+    const mock = jest.fn().mockResolvedValue(makeErrorResponse());
+    const mod = loadFresh(mock);
+    store = mod._store;
+
+    await global.fetch('https://api.example.com/login', { method: 'POST', body: '{}' });
+
+    const log = store.networkLogs[0];
+    expect(typeof log.id).toBe('string');
+    expect(log.id.length).toBeGreaterThan(0);
+  });
+
+  test('requestBody를 500자로 truncate한다', async () => {
+    const mock = jest.fn().mockResolvedValue(makeErrorResponse());
+    const mod = loadFresh(mock);
+    store = mod._store;
+
+    await global.fetch('https://api.example.com/login', {
+      method: 'POST',
+      body: 'x'.repeat(600),
+    });
+
+    expect(store.networkLogs[0].requestBody).toHaveLength(500);
+  });
+});
+
+describe('XHR — requestBody + id 수집', () => {
+  let store, savedXHR;
+
+  beforeEach(() => {
+    savedXHR = global.XMLHttpRequest;
+    class MockXHR {
+      constructor() {
+        this.readyState = 0; this.status = 0; this.responseText = '';
+        this._listeners = {}; this._contentType = null;
+      }
+      open(method, url) { this._method = method; this._url = url; }
+      send() {}
+      addEventListener(event, fn) { this._listeners[event] = fn; }
+      getResponseHeader(key) {
+        return key.toLowerCase() === 'content-type' ? this._contentType : null;
+      }
+      _complete(status, body, contentType = null) {
+        this.readyState = 4; this.status = status;
+        this.responseText = body; this._contentType = contentType;
+        this._listeners.readystatechange?.();
+      }
+    }
+    global.XMLHttpRequest = MockXHR;
+    jest.resetModules();
+    global.chrome = createChromeMock();
+    global.performance = { now: () => 0 };
+    global.crypto = { randomUUID: () => 'xhr-uuid-test' };
+    const mod = require('../content/interceptor');
+    store = mod._store;
+  });
+
+  afterEach(() => { global.XMLHttpRequest = savedXHR; });
+
+  test('XHR send(string body)를 requestBody로 수집한다', () => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/login');
+    xhr.send('{"email":"a@b.com"}');
+    xhr._complete(400, '');
+
+    expect(store.networkLogs[0].requestBody).toBe('{"email":"a@b.com"}');
+  });
+
+  test('XHR send(null)이면 requestBody가 빈 문자열이다', () => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', '/api/data');
+    xhr.send(null);
+    xhr._complete(400, '');
+
+    expect(store.networkLogs[0].requestBody).toBe('');
+  });
+
+  test('XHR 각 항목에 id 필드가 존재한다', () => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/login');
+    xhr.send('{}');
+    xhr._complete(400, '');
+
+    expect(typeof store.networkLogs[0].id).toBe('string');
+    expect(store.networkLogs[0].id.length).toBeGreaterThan(0);
+  });
+});

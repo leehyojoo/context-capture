@@ -224,6 +224,27 @@ describe('maskNetworkLogs', () => {
     expect(result[0].url).toBe('https://api.example.com/login');
     expect(result[0].timestamp).toBe('2026-03-11T00:00:00.000Z');
   });
+
+  test('requestBody 내 민감 필드를 마스킹한다', () => {
+    const logs = [makeEntry({
+      requestBody: JSON.stringify({ password: 'secret', email: 'a@b.com' }),
+    })];
+    const result = maskNetworkLogs(logs);
+    expect(result[0].requestBody).toContain('"password":"***"');
+    expect(result[0].requestBody).toContain('"email":"a@b.com"');
+  });
+
+  test('id 필드는 마스킹 없이 그대로 보존한다', () => {
+    const logs = [makeEntry({ id: 'uuid-abc-123', requestBody: '' })];
+    const result = maskNetworkLogs(logs);
+    expect(result[0].id).toBe('uuid-abc-123');
+  });
+
+  test('requestBody가 undefined인 항목도 에러 없이 처리한다', () => {
+    const logs = [makeEntry({ requestBody: undefined })];
+    expect(() => maskNetworkLogs(logs)).not.toThrow();
+    expect(result => result).not.toThrow;
+  });
 });
 
 // ════════════════════════════════════════════════════════════════

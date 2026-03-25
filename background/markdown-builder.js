@@ -43,9 +43,10 @@ function eventToRow(e) {
     return `| ${time} | ${icon} 콘솔 | ${sanitizeCell(e.message)} |`;
   }
   const icon = e.type === 'submit' ? '📤' : '👆';
+  const tagDisplay = e.className ? `${e.tag}.${e.className}` : e.tag;
   const label = e.type === 'submit'
     ? `[form] ${sanitizeCell(e.label)}`
-    : `[${e.tag}] ${sanitizeCell(e.label)}`;
+    : `[${tagDisplay}] ${sanitizeCell(e.label)}`;
   return `| ${time} | ${icon} 액션 | ${label} |`;
 }
 

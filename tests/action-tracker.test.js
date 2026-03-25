@@ -37,6 +37,72 @@ describe('클릭 캡처', () => {
     });
   });
 
+  test('aria-label이 있으면 label로 우선 사용된다', () => {
+    const btn = document.createElement('button');
+    btn.setAttribute('aria-label', '닫기');
+    btn.textContent = '×';
+    document.body.appendChild(btn);
+    btn.click();
+    document.body.removeChild(btn);
+
+    expect(store.actionLogs[0].label).toBe('닫기');
+  });
+
+  test('aria-label 없으면 title 속성을 사용한다', () => {
+    const btn = document.createElement('button');
+    btn.setAttribute('title', '메뉴 열기');
+    document.body.appendChild(btn);
+    btn.click();
+    document.body.removeChild(btn);
+
+    expect(store.actionLogs[0].label).toBe('메뉴 열기');
+  });
+
+  test('label[for] 연결된 input은 label 텍스트를 사용한다', () => {
+    const label = document.createElement('label');
+    label.setAttribute('for', 'username');
+    label.textContent = '사용자명';
+    const input = document.createElement('input');
+    input.id = 'username';
+    input.setAttribute('placeholder', '이메일 입력');
+    document.body.appendChild(label);
+    document.body.appendChild(input);
+    input.click();
+    document.body.removeChild(label);
+    document.body.removeChild(input);
+
+    expect(store.actionLogs[0].label).toBe('사용자명');
+  });
+
+  test('label[for] 없으면 placeholder를 사용한다', () => {
+    const input = document.createElement('input');
+    input.setAttribute('placeholder', '이메일 입력');
+    document.body.appendChild(input);
+    input.click();
+    document.body.removeChild(input);
+
+    expect(store.actionLogs[0].label).toBe('이메일 입력');
+  });
+
+  test('className이 있으면 첫 번째 클래스가 기록된다', () => {
+    const div = document.createElement('div');
+    div.className = 'modal__close btn--icon';
+    document.body.appendChild(div);
+    div.click();
+    document.body.removeChild(div);
+
+    expect(store.actionLogs[0].className).toBe('modal__close');
+  });
+
+  test('className이 없으면 빈 문자열이 기록된다', () => {
+    const btn = document.createElement('button');
+    document.body.appendChild(btn);
+    btn.click();
+    document.body.removeChild(btn);
+
+    expect(store.actionLogs[0].className).toBe('');
+  });
+
   test('label은 최대 20자로 잘린다', () => {
     const btn = document.createElement('button');
     btn.textContent = '이 텍스트는 스무 글자가 넘는 긴 버튼 레이블입니다';

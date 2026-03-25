@@ -79,6 +79,23 @@ window.fetch = async function (...args) {
       'GET'
     ).toUpperCase();
 
+    // 요청 바디 추출 (타입별 처리)
+    const requestBody = (() => {
+      const body = (args[1] && args[1].body) !== undefined ? args[1].body : null;
+      if (body === null || body === undefined) return '';
+      if (typeof body === 'string') return body.slice(0, BODY_MAX_LEN);
+      if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams)
+        return body.toString().slice(0, BODY_MAX_LEN);
+      if (typeof FormData !== 'undefined' && body instanceof FormData)
+        return '(FormData — cURL 미지원)';
+      return '(Binary — cURL 미지원)';
+    })();
+
+    // 고유 ID (raw/masked 매칭용)
+    const id = (typeof crypto !== 'undefined' && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : Math.random().toString(36).slice(2);
+
     let responseBody = '';
     try {
       const text = await response.clone().text();
@@ -87,7 +104,7 @@ window.fetch = async function (...args) {
       // body 읽기 실패 시 빈 문자열 유지
     }
 
-    _addNetworkLog({ method, status: response.status, url, responseBody, duration, timestamp: new Date().toISOString() });
+    _addNetworkLog({ id, method, status: response.status, url, requestBody, responseBody, duration, timestamp: new Date().toISOString() });
   }
 
   return response;
@@ -102,11 +119,25 @@ XMLHttpRequest.prototype.open = function (method, url, ...rest) {
   // _cc 접두사: 내부 추적 속성 (페이지 코드와의 충돌 방지)
   this._ccMethod = method;
   this._ccUrl = url;
+  this._ccId = (typeof crypto !== 'undefined' && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2);
   return _originalXHROpen.apply(this, [method, url, ...rest]);
 };
 
 XMLHttpRequest.prototype.send = function (...args) {
   const _start = performance.now();
+
+  // 요청 바디 추출
+  const body = args[0];
+  if (typeof body === 'string') {
+    this._ccRequestBody = body.slice(0, BODY_MAX_LEN);
+  } else if (body && typeof FormData !== 'undefined' && body instanceof FormData) {
+    this._ccRequestBody = '(FormData — cURL 미지원)';
+  } else {
+    this._ccRequestBody = '';
+  }
+
   this.addEventListener('readystatechange', () => {
     if (this.readyState !== 4) return;
 
@@ -116,9 +147,11 @@ XMLHttpRequest.prototype.send = function (...args) {
 
     if (isError || isJsonSuccess) {
       _addNetworkLog({
+        id: this._ccId || '',
         method: (this._ccMethod || 'GET').toUpperCase(),
         status: this.status,
         url: this._ccUrl || '',
+        requestBody: this._ccRequestBody || '',
         responseBody: (this.responseText || '').slice(0, BODY_MAX_LEN),
         duration: Math.round(performance.now() - _start),
         timestamp: new Date().toISOString(),

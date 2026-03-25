@@ -25,6 +25,59 @@ function _addActionLog(entry) {
   }
 }
 
+// ── 연결된 <label> 텍스트 조회 ───────────────────────────────────
+function _getAssociatedLabel(el) {
+  // label[for="id"] 방식
+  if (el.id) {
+    const label = document.querySelector('label[for="' + el.id + '"]');
+    if (label) {
+      const text = Array.from(label.childNodes)
+        .filter((n) => n.nodeType === Node.TEXT_NODE)
+        .map((n) => n.textContent.trim())
+        .filter(Boolean)
+        .join(' ');
+      if (text) return text;
+    }
+  }
+  // <label> 안에 input이 포함된 방식
+  const parentLabel = el.closest('label');
+  if (parentLabel) {
+    const text = Array.from(parentLabel.childNodes)
+      .filter((n) => n.nodeType === Node.TEXT_NODE)
+      .map((n) => n.textContent.trim())
+      .filter(Boolean)
+      .join(' ');
+    if (text) return text;
+  }
+  return '';
+}
+
+// ── 레이블 추출 헬퍼 ─────────────────────────────────────────────
+function _getLabel(el) {
+  // select: 선택된 option 텍스트 사용 (전체 option 목록 concat 방지)
+  if (el.tagName.toLowerCase() === 'select') {
+    const opt = el.options[el.selectedIndex];
+    const text = opt ? opt.text.trim() : '';
+    return (text || _getAssociatedLabel(el) || el.getAttribute('placeholder') || '').slice(0, LABEL_MAX_LEN);
+  }
+  // 직계 텍스트 노드만 추출 (자식 태그 텍스트 제외 → 컨테이너 div 노이즈 방지)
+  const directText = Array.from(el.childNodes)
+    .filter((n) => n.nodeType === Node.TEXT_NODE)
+    .map((n) => n.textContent.trim())
+    .filter(Boolean)
+    .join(' ');
+  return (
+    el.getAttribute('aria-label') ||
+    el.title ||
+    directText ||
+    _getAssociatedLabel(el) ||
+    el.getAttribute('placeholder') ||
+    (el.textContent || '').trim().split('\n')[0].trim() ||
+    el.getAttribute('alt') ||
+    ''
+  ).slice(0, LABEL_MAX_LEN);
+}
+
 // ── 클릭 캡처 (capture phase) ─────────────────────────────────────
 document.addEventListener('click', (e) => {
   const el = e.target.closest('button, a, [role="button"]') || e.target;
@@ -32,7 +85,8 @@ document.addEventListener('click', (e) => {
     type: 'click',
     tag: el.tagName.toLowerCase(),
     id: el.id || '',
-    label: (el.textContent || '').trim().slice(0, LABEL_MAX_LEN),
+    className: el.className ? el.className.trim().split(/\s+/)[0] : '',
+    label: _getLabel(el),
     timestamp: new Date().toISOString(),
   });
 }, true);

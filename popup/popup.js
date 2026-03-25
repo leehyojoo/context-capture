@@ -16,6 +16,7 @@ const consoleList   = document.getElementById('console-list');
 const consoleEmpty  = document.getElementById('console-empty');
 const actionList    = document.getElementById('action-list');
 const actionEmpty   = document.getElementById('action-empty');
+const rawToggle     = document.getElementById('raw-toggle');
 
 let _screenshotDataUrl = '';
 let _statusTimer = null;
@@ -71,7 +72,7 @@ function renderBadges(networkLogs, consoleLogs, actionLogs) {
 }
 
 // ── 네트워크 탭 렌더링 ────────────────────────────────────────────
-function renderNetwork(logs) {
+function renderNetwork(logs, rawLogs) {
   if (!logs || logs.length === 0) return;
   networkEmpty.classList.add('hidden');
   networkTable.classList.remove('hidden');
@@ -96,10 +97,32 @@ function renderNetwork(logs) {
     const tdDuration = document.createElement('td');
     tdDuration.textContent = `${e.duration ?? '?'}ms`;
 
+    // cURL 복사 버튼
+    const tdCurl = document.createElement('td');
+    const curlBtn = document.createElement('button');
+    curlBtn.className = 'curl-btn';
+    curlBtn.textContent = 'cURL';
+    curlBtn.addEventListener('click', async (evt) => {
+      evt.stopPropagation(); // 아코디언 토글 방지
+      const useRaw = rawToggle && rawToggle.checked;
+      const target = useRaw
+        ? ((rawLogs || []).find((r) => r.id === e.id) || e)
+        : e;
+      const curlStr = buildCurl(target);
+      try {
+        await navigator.clipboard.writeText(curlStr);
+        showStatus('✅ cURL 복사 완료!', 'success');
+      } catch (err) {
+        showStatus('❌ cURL 복사 실패: ' + err.message, 'error');
+      }
+    });
+    tdCurl.appendChild(curlBtn);
+
     tr.appendChild(tdMethod);
     tr.appendChild(tdStatus);
     tr.appendChild(tdUrl);
     tr.appendChild(tdDuration);
+    tr.appendChild(tdCurl);
 
     tr.addEventListener('click', () => {
       const next = tr.nextElementSibling;
@@ -109,7 +132,7 @@ function renderNetwork(logs) {
         const bodyTr = document.createElement('tr');
         bodyTr.className = 'body-row';
         const bodyTd = document.createElement('td');
-        bodyTd.colSpan = 4;
+        bodyTd.colSpan = 5;
         bodyTd.textContent = e.responseBody || '(응답 없음)';
         bodyTr.appendChild(bodyTd);
         tr.after(bodyTr);
@@ -192,9 +215,10 @@ function renderAction(logs) {
 
     const msgSpan = document.createElement('span');
     msgSpan.className = 'log-item__msg';
+    const tagDisplay = e.className ? `${e.tag || ''}.${e.className}` : (e.tag || '');
     msgSpan.textContent = e.type === 'submit'
       ? `[form] ${e.label || ''}`
-      : `[${e.tag || ''}] ${e.label || ''}`;
+      : `[${tagDisplay}] ${e.label || ''}`;
 
     li.appendChild(timeSpan);
     li.appendChild(badgeSpan);
@@ -238,7 +262,7 @@ function renderDebugLogs(logs) {
 
 // ── 초기화 ────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
-  chrome.storage.session.get(['captureData', 'debugLogs'], ({ captureData, debugLogs }) => {
+  chrome.storage.session.get(['captureData', 'debugLogs', 'rawNetworkLogs'], ({ captureData, debugLogs, rawNetworkLogs }) => {
     renderDebugLogs(debugLogs);
 
     if (!captureData || !captureData.markdown) {
@@ -260,7 +284,7 @@ document.addEventListener('DOMContentLoaded', () => {
     editorEl.focus();
 
     renderBadges(networkLogs, consoleLogs, actionLogs);
-    renderNetwork(networkLogs);
+    renderNetwork(networkLogs, rawNetworkLogs || []);
     renderConsole(consoleLogs);
     renderAction(actionLogs);
   });
